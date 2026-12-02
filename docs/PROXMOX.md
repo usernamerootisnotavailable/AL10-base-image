@@ -10,8 +10,8 @@
   to run `sudo -n qm` and `sudo -n pvesm`. Set `PVE_SSH_PORT` if SSH is not on
   port 22. `PVE_SSH_OPTS` can carry extra options, such as
   `-i /path/to/key` or `-o StrictHostKeyChecking=yes`.
-- A built qcow2 in `dist/`, or the GitHub Actions artifact downloaded and
-  unpacked.
+- A built qcow2 and `build-manifest.json` in `dist/`, or the GitHub Actions
+  artifact from a push to `main` or a `v*` tag, downloaded and unpacked.
 
 Check the storage:
 
@@ -57,12 +57,21 @@ TEMPLATE_VMID=9000 \
 make pve-template
 ```
 
-The script copies the image and checksum to `/var/tmp`, runs the import on the
-node with `sudo -n`, and removes the remote temporary directory on success.
+The script copies the image, checksum, and manifest to `/var/tmp`, runs the
+import on the node with `sudo -n`, and removes the remote temporary directory on
+success.
+
+The import requires the checksum sidecar and `build-manifest.json` beside the
+image. It verifies the checksum, the image version, and that the commit recorded
+in the manifest matches the checked-out commit. An artifact built from a pull
+request does not match a `main` or tag checkout and is refused. On a host
+without a git checkout, pass the reviewed 12-character commit in
+`EXPECTED_GIT_SHA`. Setting `ALLOW_UNVERIFIED_ARTIFACT=1` bypasses only the
+commit binding; use it for a local build you trust.
 
 ### On the Proxmox node
 
-Copy the image and its checksum to the node, then:
+Copy the image, its checksum, and `build-manifest.json` to the node, then:
 
 ```bash
 sudo IMAGE_FILE=/var/tmp/almalinux-10.3-20261116.0-r1-x86_64.qcow2 \
@@ -70,6 +79,9 @@ sudo IMAGE_FILE=/var/tmp/almalinux-10.3-20261116.0-r1-x86_64.qcow2 \
   TEMPLATE_VMID=9000 \
   ./scripts/pve-template.sh
 ```
+
+The script binds the artifact to the commit checked out here. On a host without
+a git checkout, set `EXPECTED_GIT_SHA` to the reviewed 12-character commit.
 
 The script refuses to overwrite an existing VMID. Choose a new VMID for every
 new image version. If a disk import or later step fails, the partially created

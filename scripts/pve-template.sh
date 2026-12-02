@@ -30,11 +30,13 @@ if [[ "${AL10_REMOTE_CHILD:-0}" != "1" && -n "${PVE_HOST:-}" ]]; then
   [[ -f "${IMAGE_FILE}.sha256" ]] \
     || die "checksum sidecar is required: ${IMAGE_FILE}.sha256"
   verify_image_checksum "$IMAGE_FILE"
+  verify_artifact_provenance "$IMAGE_FILE"
+  manifest_file="${MANIFEST_FILE:-$(dirname "$IMAGE_FILE")/build-manifest.json}"
 
   remote_image="$PVE_REMOTE_DIR/$(basename "$IMAGE_FILE")"
   log "Copying image to ${PVE_HOST}:${PVE_REMOTE_DIR}"
   ssh "${ssh_args[@]}" "$PVE_HOST" "mkdir -p $(printf '%q' "$PVE_REMOTE_DIR/scripts")"
-  scp "${scp_args[@]}" "$IMAGE_FILE" "${IMAGE_FILE}.sha256" \
+  scp "${scp_args[@]}" "$IMAGE_FILE" "${IMAGE_FILE}.sha256" "$manifest_file" \
     "$PVE_HOST:${PVE_REMOTE_DIR}/"
   scp "${scp_args[@]}" "$SCRIPT_DIR/pve-template.sh" "$SCRIPT_DIR/lib.sh" \
     "$PVE_HOST:${PVE_REMOTE_DIR}/scripts/"
@@ -106,6 +108,9 @@ validate_boolean "$TEMPLATE_SECURE_BOOT"
 [[ -f "${IMAGE_FILE}.sha256" ]] \
   || die "checksum sidecar is required: ${IMAGE_FILE}.sha256"
 verify_image_checksum "$IMAGE_FILE"
+if [[ "${AL10_REMOTE_CHILD:-0}" != "1" ]]; then
+  verify_artifact_provenance "$IMAGE_FILE"
+fi
 
 pvesm status --content images \
   | awk -v storage="$PVE_STORAGE" '$1 == storage { found = 1 } END { exit !found }' \

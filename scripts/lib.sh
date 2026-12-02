@@ -105,6 +105,73 @@ verify_image_checksum() {
   fi
 }
 
+# Bind an image to the reviewed commit. The manifest sits next to the image
+# and is written by the build that produced it. An artifact built from a pull
+# request records the pull request head, so it fails this check on a checkout
+# of main or a release tag.
+verify_artifact_provenance() {
+  local image=$1
+  local manifest="${MANIFEST_FILE:-$(dirname "$image")/build-manifest.json}"
+  local manifest_json manifest_version manifest_git_sha manifest_sha
+  local actual_sha checkout_sha
+  local -a fields
+
+  [[ -f "$manifest" ]] || die "build manifest is required for provenance: $manifest"
+  need_cmd python3
+
+  manifest_json="$(python3 - "$manifest" <<'PY'
+import json
+import sys
+
+try:
+    with open(sys.argv[1], encoding="utf-8") as handle:
+        manifest = json.load(handle)
+except (OSError, ValueError) as error:
+    raise SystemExit(f"cannot parse {sys.argv[1]}: {error}") from error
+
+for key in ("version", "git_sha", "artifact_sha256"):
+    value = manifest.get(key)
+    if not isinstance(value, str):
+        raise SystemExit(f"manifest field {key} is missing or not a string")
+    print(value)
+PY
+)" || die "cannot read provenance fields from $manifest"
+
+  mapfile -t fields <<<"$manifest_json"
+  [[ ${#fields[@]} -eq 3 ]] || die "invalid provenance fields in $manifest"
+  manifest_version="${fields[0]}"
+  manifest_git_sha="${fields[1]}"
+  manifest_sha="${fields[2]}"
+
+  [[ "$manifest_version" == "$IMAGE_VERSION" ]] \
+    || die "artifact version '$manifest_version' does not match versions.env ($IMAGE_VERSION)"
+  [[ "$manifest_git_sha" =~ ^[0-9a-f]{12}$ ]] \
+    || die "manifest git_sha is not a 12-character commit: '$manifest_git_sha'"
+
+  actual_sha="$(sha256_file "$image")"
+  [[ "$manifest_sha" == "$actual_sha" ]] \
+    || die "build manifest checksum does not match $image"
+
+  if [[ "${ALLOW_UNVERIFIED_ARTIFACT:-0}" == "1" ]]; then
+    warn "skipping commit binding because ALLOW_UNVERIFIED_ARTIFACT=1"
+    return 0
+  fi
+
+  if ! checkout_sha="$(git -C "$REPO_ROOT" rev-parse --short=12 HEAD 2>/dev/null)"; then
+    checkout_sha="${EXPECTED_GIT_SHA:-}"
+    if [[ -z "$checkout_sha" ]]; then
+      die "cannot resolve the reviewed commit; run from a git checkout or set EXPECTED_GIT_SHA"
+    fi
+  fi
+  [[ "$checkout_sha" =~ ^[0-9a-f]{12}$ ]] \
+    || die "EXPECTED_GIT_SHA must be a 12-character commit: '$checkout_sha'"
+
+  [[ "$manifest_git_sha" == "$checkout_sha" ]] \
+    || die "artifact was built from commit $manifest_git_sha, but the reviewed commit is $checkout_sha; check out the matching commit or set ALLOW_UNVERIFIED_ARTIFACT=1"
+
+  log "artifact provenance verified at commit $manifest_git_sha"
+}
+
 qemu_accel() {
   if [[ -w /dev/kvm ]]; then
     QEMU_ACCEL=kvm

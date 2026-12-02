@@ -124,6 +124,9 @@ The build workflow runs the Packer build and the QEMU first-boot test on a free
 these runners, but treats nested virtualization as experimental. The workflow
 fails clearly if KVM is unavailable instead of silently using slow emulation.
 
+Only a push to `main` or a `v*` tag publishes the image artifact. Pull-request
+runs build and test but upload no importable image.
+
 CI does not import into Proxmox and does not receive Proxmox credentials. Run the
 Proxmox smoke test from a trusted machine.
 

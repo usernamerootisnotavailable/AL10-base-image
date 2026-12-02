@@ -90,6 +90,9 @@ jobs:
           make test-qemu 2>&1 | tee test.log
 
       - name: Upload image artifacts
+        # Only trusted refs publish an importable image. Pull-request runs
+        # still build and first-boot test, but upload no image.
+        if: github.event_name == 'push'
         uses: actions/upload-artifact@v7
         with:
           name: al10-base-image
@@ -154,5 +157,9 @@ jobs:
           PY
             else
               echo "No build manifest produced."
+            fi
+            if [ "$GITHUB_EVENT_NAME" != "push" ]; then
+              echo ""
+              echo "This run does not publish an image artifact. Only pushes to main or a version tag do."
             fi
           } >> "$GITHUB_STEP_SUMMARY"
