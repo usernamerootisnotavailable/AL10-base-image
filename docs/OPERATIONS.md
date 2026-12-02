@@ -40,7 +40,8 @@ this repository; the downstream `update-prod` playbook owns in-place updates.
    - `ALMA_CLOUD_IMAGE_SHA256`
    - `IMAGE_REVISION` and `IMAGE_VERSION`
 3. Run `make lint build test-qemu`.
-4. Download or use the CI artifact.
+4. Download the artifact from a successful `main` or tag run. Pull-request runs
+   do not publish an image.
 5. Import a new template with a new VMID:
 
    ```bash
@@ -106,6 +107,12 @@ Verify an artifact:
 cd dist
 sha256sum -c almalinux-10.3-20261116.0-r1-x86_64.qcow2.sha256
 ```
+
+`make pve-template` also requires `build-manifest.json` next to the image and
+checks that its `git_sha` matches the checked-out commit. An image built from a
+pull request, or from a different commit, is refused. On a host without a git
+checkout, pass the reviewed 12-character commit in `EXPECTED_GIT_SHA`. Set
+`ALLOW_UNVERIFIED_ARTIFACT=1` only for a local build you trust.
 
 Verify the image marker inside a running clone:
 

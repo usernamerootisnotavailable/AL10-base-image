@@ -35,11 +35,13 @@ it with `PVE_STORAGE` if your pool has a different name.
 ### Build in GitHub Actions
 
 The free `ubuntu-24.04` runner builds and first-boot-tests the image on every
-pull request and push to `main`. The workflow uploads the qcow2, checksum,
-package list, and manifest as the `al10-base-image` artifact.
+pull request and push to `main`. Only a push to `main` or a `v*` tag publishes
+the importable artifact, as the `al10-base-image` artifact containing the
+qcow2, checksum, package list, and manifest. Pull-request runs build and test
+but upload no image.
 
-Download the artifact from the workflow run, then import it from a machine
-that can reach Proxmox:
+Download the artifact from a successful `main` or tag run, then import it from
+a machine that can reach Proxmox:
 
 ```bash
 PVE_HOST=root@pve.example \
@@ -47,7 +49,9 @@ PVE_STORAGE=ZFS-ZR2-Enc \
 make pve-template
 ```
 
-Proxmox credentials and the guest network are never exposed to public CI.
+Proxmox credentials and the guest network are never exposed to public CI. The
+import script requires `build-manifest.json` next to the image and refuses an
+artifact whose recorded commit does not match the checked-out commit.
 
 ### Build locally
 
